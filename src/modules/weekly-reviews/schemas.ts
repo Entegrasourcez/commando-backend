@@ -1,12 +1,17 @@
 import { z } from "zod";
 
-const text = z.string().trim().min(1).max(10000);
-const actionLine = z.string().trim().min(1).max(500);
+const text = z.string().trim().min(1).max(25_000);
+const actionLine = z.string().trim().min(1).max(1_000);
 const roomName = z.string().trim().min(1).max(120);
+/** Accept HH:mm or HH:mm:ss from browser time inputs; store HH:mm. */
 const meetingTime = z
   .string()
   .trim()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:mm (24-hour)");
+  .regex(
+    /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/,
+    "Use HH:mm (24-hour)",
+  )
+  .transform((value) => value.slice(0, 5));
 
 const minutesMeta = z
   .object({
@@ -31,9 +36,9 @@ export const createWeeklyReviewSchema = z
     whatWentWell: text,
     improvement: text,
     /** Legacy single-string field — still accepted. */
-    nextWeekAction: z.string().trim().max(10000).optional(),
+    nextWeekAction: z.string().trim().max(25_000).optional(),
     /** Preferred: one Action Item per entry. */
-    nextWeekActions: z.array(actionLine).max(20).optional(),
+    nextWeekActions: z.array(actionLine).max(30).optional(),
     /** Carry-forward updates for previous review actions. */
     followUpActions: z
       .array(
