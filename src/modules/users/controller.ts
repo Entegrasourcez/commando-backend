@@ -7,6 +7,7 @@ import {
   createUserSchema,
   listUsersQuerySchema,
   updateUserDesignationSchema,
+  updateUserPasswordSchema,
   updateUserRoleSchema,
   updateUserSchema,
   updateUserStatusSchema,
@@ -106,6 +107,24 @@ export async function changeUserStatus(
   try {
     const input = updateUserStatusSchema.parse(req.body);
     const user = await usersService.changeUserStatus(
+      actorFrom(req),
+      paramId(req.params.id),
+      input,
+    );
+    res.status(200).json({ data: { user } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function setUserPassword(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const input = updateUserPasswordSchema.parse(req.body);
+    const user = await usersService.setUserPassword(
       actorFrom(req),
       paramId(req.params.id),
       input,

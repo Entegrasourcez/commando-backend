@@ -20,6 +20,7 @@ import {
   type createUserSchema,
   type listUsersQuerySchema,
   type updateUserDesignationSchema,
+  type updateUserPasswordSchema,
   type updateUserRoleSchema,
   type updateUserSchema,
   type updateUserStatusSchema,
@@ -28,6 +29,7 @@ import {
 type CreateUserInput = z.infer<typeof createUserSchema>;
 type UpdateUserInput = z.infer<typeof updateUserSchema>;
 type UpdateStatusInput = z.infer<typeof updateUserStatusSchema>;
+type UpdatePasswordInput = z.infer<typeof updateUserPasswordSchema>;
 type UpdateRoleInput = z.infer<typeof updateUserRoleSchema>;
 type UpdateDesignationInput = z.infer<typeof updateUserDesignationSchema>;
 type DesignationRole = (typeof DESIGNATION_ROLE_CODES)[number];
@@ -534,6 +536,61 @@ export async function updateUser(
   });
 
   return getUser(actor, updated.id);
+}
+
+export async function setUserPassword(
+  actor: Actor,
+  userId: string,
+  input: UpdatePasswordInput,
+) {
+  if (!isSuperAdmin(actor)) {
+    throw forbidden("Only Super Admin can reset member passwords");
+  }
+
+  const existing = await prisma.user.findFirst({
+    where: { id: userId, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      firstName: true,
+      lastName: true,
+      isActive: true,
+    },
+  });
+  if (!existing) throw notFound("User not found");
+  if (!existing.isActive) {
+    throw badRequest(
+      "This account is deactivated. Activate it before setting a new password.",
+    );
+  }
+
+  const passwordHash = await hashPassword(input.password);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+
+    await revokeRefreshTokens(userId, tx);
+
+    await writeAuditLog(
+      {
+        actorId: actor.id,
+        action: AUDIT_ACTIONS.USER_PASSWORD_RESET,
+        entityType: "User",
+        entityId: userId,
+        metadata: {
+          email: existing.email,
+          resetByAdmin: true,
+          sessionsRevoked: true,
+        },
+      },
+      tx,
+    );
+  });
+
+  return getUser(actor, userId);
 }
 
 export async function changeUserStatus(

@@ -12,6 +12,7 @@ import {
   createSalesExecutiveSchema,
   createUserSchema,
   updateUserDesignationSchema,
+  updateUserPasswordSchema,
   updateUserRoleSchema,
   updateUserSchema,
   updateUserStatusSchema,
@@ -83,6 +84,18 @@ usersRouter.patch(
   requirePermission(PERMISSIONS.USER_STATUS_UPDATE),
   validate(updateUserStatusSchema),
   controller.changeUserStatus,
+);
+
+usersRouter.patch(
+  "/:id/password",
+  requirePermission(PERMISSIONS.USER_UPDATE),
+  rateLimit({
+    windowMs: 60_000,
+    max: 10,
+    keyPrefix: "user-password-reset",
+  }),
+  validate(updateUserPasswordSchema),
+  controller.setUserPassword,
 );
 
 usersRouter.patch(
