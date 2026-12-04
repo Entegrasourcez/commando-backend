@@ -1,0 +1,30 @@
+# Production backend (DigitalOcean prod-1). The frontend (Commando-frontend) proxies /api to it
+# as http://backend:4000 on the shared `commando` Docker network; commando.salesradar.live goes
+# Cloudflare Tunnel -> frontend -> backend. Run through deploy.sh, not by hand.
+# Settings: ${COMMANDO_HOME}/shared/backend.env on the server, never in git. Postgres is the
+# DigitalOcean managed database `pg-prod` (database `commando`). Files live in R2.
+# The image's entrypoint runs `prisma migrate deploy` before starting the server.
+name: commando-backend
+
+services:
+  backend:
+    build: ../..
+    image: commando-backend:${TAG:-dev}
+    restart: unless-stopped
+    env_file: ${COMMANDO_HOME:?set COMMANDO_HOME}/shared/backend.env
+    environment:
+      PORT: "4000"
+      NODE_ENV: production
+    volumes:
+      # CA of the managed database: DATABASE_URL uses sslmode=require&sslaccept=strict&sslcert=/etc/commando/pg-ca.crt
+      - ${COMMANDO_HOME:?set COMMANDO_HOME}/shared/pg-ca.crt:/etc/commando/pg-ca.crt:ro
+    networks:
+      default: {}
+      commando: { aliases: [backend] }
+    # Localhost only, for health checks; users reach it through the frontend.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4000}:4000"
+
+networks:
+  commando:
+    external: true

@@ -1,0 +1,58 @@
+name: commando-backend-staging
+
+# Commando backend staging on DigitalOcean staging-1. The frontend staging stack reaches it as
+# http://backend:4000 on the `commando-staging` network (https://commando-staging.salesradar.live).
+# Own Postgres (never production data). Settings: ~/secrets/commando-staging/backend.env.
+# NOTE: files go to the same R2 bucket as production for now (see deploy/README.md).
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: commando
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: commando
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commando -d commando"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+    restart: unless-stopped
+
+  backend:
+    build: ../..
+    image: commando-backend-staging
+    env_file: ${STAGING_ENV_FILE:?set STAGING_ENV_FILE}
+    environment:
+      PORT: "4000"
+      NODE_ENV: production
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks:
+      default: {}
+      commando-staging: { aliases: [backend] }
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Roles, permissions and reference data (+ a demo admin whose password deploy.sh replaces).
+  # Runs on the Dockerfile's `build` stage: the seed imports from src/, which the final image omits.
+  seed:
+    build:
+      context: ../..
+      target: build
+    image: commando-backend-staging-tools
+    profiles: [jobs]
+    env_file: ${STAGING_ENV_FILE:?set STAGING_ENV_FILE}
+    entrypoint: ["npx", "tsx", "prisma/seed.ts"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+networks:
+  commando-staging:
+    external: true
+
+volumes:
+  postgres-data:
